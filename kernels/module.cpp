@@ -1,4 +1,5 @@
 #include <torch/extension.h>
+#include "threshold.cuh"
 
 // forward declarations
 torch::Tensor rgb_to_gray(torch::Tensor img);
@@ -13,4 +14,9 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m){
     m.def("sobel", &sobel, "sobel filter kernel");
     m.def("dilate", &dilation, "dilation kernel");
     m.def("erode", &erosion, "erosion kernel");
+    m.def("threshold", &threshold, "threshold function");
+    py::enum_<thresholds>(m, "thresholds")
+        .value("BINARY", thresholds::BINARY)
+        .value("OTSU", thresholds::OTSU)
+        .export_values();
 }
