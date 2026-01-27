@@ -75,7 +75,6 @@ std::tuple<double, torch::Tensor> threshold(torch::Tensor src_img,
                                             double        threshold,
                                             double        maxValue,
                                             thresholds    thresholdType) {
-  nvtx3::scoped_range r("thresholding");
   torch::Tensor       dst_img    = torch::empty_like(src_img);
   const int           num_levels = 256;
   InputData          *src_ptr    = static_cast<InputData *>(src_img.data_ptr());
