@@ -1,3 +1,7 @@
+#include <cstdint>
+#include <vector>
+#include <string>
+#include <algorithm>
 #include <torch/extension.h>
 #include <cuda_runtime.h>
 #include <c10/cuda/CUDAException.h>
