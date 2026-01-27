@@ -1,6 +1,5 @@
 #include "threshold.cuh"
 #include <torch/extension.h>
-#include <type_traits>
 
 // forward declarations
 torch::Tensor rgb_to_gray(torch::Tensor img);
