@@ -5,7 +5,7 @@ import torch
 import fastcv
 
 
-def benchmark_threshold(sizes=np.geomspace(1024, 28526, 6, dtype=np.int32), runs=20):
+def benchmark_threshold(sizes= [1024, 2048, 4096, 8192], runs=20):
     results = []
 
     for size in sizes:
@@ -26,8 +26,8 @@ def benchmark_threshold(sizes=np.geomspace(1024, 28526, 6, dtype=np.int32), runs
         torch.cuda.synchronize()
         start = time.perf_counter()
         for _ in range(runs):
-            _ = fastcv.threshold(img_torch, dst_torch, 0,
-                                 255, fastcv.thresholds.OTSU)
+            _ = fastcv.threshold(img_torch, 0,
+                                 255, fastcv.thresholds.OTSU | fastcv.thresholds.BINARY)
         torch.cuda.synchronize()
         end = time.perf_counter()
         fc_time = (end - start) / runs * 1000  # ms per run

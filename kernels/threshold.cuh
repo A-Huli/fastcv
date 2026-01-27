@@ -2,10 +2,16 @@
 #include <torch/extension.h>
 
 enum class thresholds {
-  BINARY = 0,
-  OTSU = 1,
+  OTSU       = 1 << 0,
+  BINARY     = 1 << 1,
+  BINARY_INV = 1 << 2,
 };
 
-torch::Tensor threshold(torch::Tensor src_img, torch::Tensor dst_img,
-                        double threshold, double maxValue,
-                        thresholds thresholdType);
+static std::underlying_type_t<thresholds> operator&(thresholds a, thresholds b) {
+  return static_cast<std::underlying_type_t<thresholds>>(a) & static_cast<std::underlying_type_t<thresholds>>(b);
+}
+
+std::tuple<double, torch::Tensor> threshold(torch::Tensor src_img,
+                                            double        threshold,
+                                            double        maxValue,
+                                            thresholds    thresholdType);
