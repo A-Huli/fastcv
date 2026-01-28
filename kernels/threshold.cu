@@ -17,26 +17,26 @@ using InputData = uint8_t;
 using thrust::device_ptr;
 using thrust::device_vector;
 
-__global__ void variance_kernel(const HistData *counts, const HistData *weights, double *variances, int num_levels) {
+__global__ void variance_kernel(const HistData *cum_counts, const HistData *cum_weights, double *variances, int num_levels) {
   int idx = blockIdx.x * blockDim.x + threadIdx.x;
   if (idx >= num_levels) return;
 
-  HistData totalCount = counts[num_levels - 1];
-  HistData totalSum   = weights[num_levels - 1];
+  HistData total_count = cum_counts[num_levels - 1];
+  HistData total_sum   = cum_weights[num_levels - 1];
 
-  HistData backgroundCount = counts[idx];
-  if (backgroundCount == 0 || backgroundCount == totalCount) {
+  HistData bg_count = cum_counts[idx];
+  if (bg_count == 0 || bg_count == total_count) {
     variances[idx] = 0.0f;
     return;
   }
-  HistData foregroundCount = totalCount - backgroundCount;
-  HistData backgroundSum   = weights[idx];
-  HistData foregroundSum   = totalSum - backgroundSum;
-  double   backgroundMean  = static_cast<double>(backgroundSum) / backgroundCount;
-  double   foregroundMean  = static_cast<double>(foregroundSum) / foregroundCount;
-  double   meanDiff        = backgroundMean - foregroundMean;
+  HistData fg_count = total_count - bg_count;
+  HistData bg_sum   = cum_weights[idx];
+  HistData fg_sum   = total_sum - bg_sum;
+  double   bg_mean  = static_cast<double>(bg_sum) / bg_count;
+  double   fg_mean  = static_cast<double>(fg_sum) / fg_count;
+  double   meanDiff        = bg_mean - fg_mean;
 
-  variances[idx] = static_cast<double>(backgroundCount) * static_cast<double>(foregroundCount) * meanDiff * meanDiff;
+  variances[idx] = static_cast<double>(bg_count) * static_cast<double>(fg_count) * meanDiff * meanDiff;
 }
 
 device_vector<HistData> get_histogram(
@@ -84,7 +84,7 @@ std::tuple<double, torch::Tensor> threshold(torch::Tensor src_img,
     nvtx3::scoped_range r_o("otsu");
     auto                d_histogram     = get_histogram(src_ptr, src_img.numel(), num_levels, 0, num_levels);
     auto                d_histogram_ptr = d_histogram.data().get();
-    nvtx3::scoped_range r1("weights_transform");
+    nvtxRangePushA("weights_transform");
 
     device_vector<HistData> d_weights(num_levels);
     auto                    counting_iter = thrust::make_counting_iterator(0);
@@ -99,7 +99,7 @@ std::tuple<double, torch::Tensor> threshold(torch::Tensor src_img,
     thrust::inclusive_scan(thrust::device, d_histogram.begin(), d_histogram.end(), d_histogram.begin());
     nvtxRangePop();
 
-    nvtx3::scoped_range r2("variance_kernel");
+    nvtxRangePushA("variance_kernel");
     int block_size = num_levels;
     int grid_size  = (num_levels + block_size - 1) / block_size;
 
@@ -110,7 +110,6 @@ std::tuple<double, torch::Tensor> threshold(torch::Tensor src_img,
     nvtxRangePop();
     auto threshold_it = thrust::max_element(thrust::device, d_variance.begin(), d_variance.end());
     threshold         = threshold_it - d_variance.begin();
-    nvtxRangePop();
 
   }
 
@@ -120,7 +119,6 @@ std::tuple<double, torch::Tensor> threshold(torch::Tensor src_img,
         thrust::device, src_ptr, src_ptr + src_img.numel(), dst_ptr, [threshold, maxValue] __device__(InputData pixel) {
           return (pixel > threshold) ? maxValue : 0;
         });
-    nvtxRangePop();
   }
   if (thresholdType & thresholds::BINARY_INV) {
     nvtx3::scoped_range r_bi("binary_inv");
@@ -128,7 +126,6 @@ std::tuple<double, torch::Tensor> threshold(torch::Tensor src_img,
         thrust::device, src_ptr, src_ptr + src_img.numel(), dst_ptr, [threshold, maxValue] __device__(InputData pixel) {
           return (pixel > threshold) ? 0 : maxValue;
         });
-    nvtxRangePop();
   }
   return std::make_tuple(threshold, dst_img);
 }
