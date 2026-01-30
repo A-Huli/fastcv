@@ -1,7 +1,6 @@
+#include <torch/extension.h>
 #include <iostream>
-#include <opencv2/opencv.hpp>
-#include <opencv2/core/utils/logger.hpp>
-#include <chrono>
+
 #include <nvtx3/nvToolsExt.h>
 
 #include <cuda_runtime.h>
@@ -38,7 +37,7 @@ __device__ int clamp(int value, int minVal, int maxVal) {
 }
 
 template <int BLOCK_W, int RADIUS>
-__global__ void adaptiveThreshold(const unsigned char* d_in, unsigned char* d_out, 
+__global__ void adaptiveThresholdKernel(const unsigned char* d_in, unsigned char* d_out, 
                                         int width, int height, int C) {
     // Definicja shared memory
     const int SMD = BLOCK_W + 2 * RADIUS;
@@ -97,127 +96,68 @@ __global__ void adaptiveThreshold(const unsigned char* d_in, unsigned char* d_ou
     }
 }
 
-int main() {
-    // konfiguracja i wczytywanie
-    cv::utils::logging::setLogLevel(cv::utils::logging::LOG_LEVEL_SILENT);
+torch::Tensor adaptive_threshold(torch::Tensor img, int C_param) {
 
-    std::string imagePath = "artifacts/crossword.jpg"; 
-    cv::Mat h_img = cv::imread(imagePath, cv::IMREAD_COLOR);
-
-    int width = h_img.cols;
-    int height = h_img.rows;
+    int height = img.size(0);
+    int width = img.size(1);
     int numPixels = width * height;
-    std::cout << "Obraz wczytany: " << width << "x" << height << std::endl;
-    
-    size_t inputSize = width * height * 3 * sizeof(unsigned char);
-    cudaHostRegister(h_img.data, inputSize, cudaHostRegisterDefault);
 
-    thrust::device_vector<uchar3> d_in_rgb( (uchar3*)h_img.data, (uchar3*)h_img.data + numPixels);
-    thrust::device_vector<unsigned char> d_out(numPixels);
-    thrust::device_vector<unsigned char> d_in(numPixels);
-    
-    cv::Mat h_result_cpu;
-    cv::Mat h_gray_cpu;
+    // Przygotowanie wyjscia i bufora gray na GPU
+    auto options = torch::TensorOptions().dtype(torch::kUInt8).device(img.device());
+    torch::Tensor gray_tensor = torch::empty({height, width}, options);
+    torch::Tensor out_tensor = torch::empty({height, width}, options);
 
     // Parametry algorytmu
     const int BLOCK_SIZE = 16;
-    const int R_VAL = 7;
-    int C_param = 5;
-    int openCV_BlockSize = 2 * R_VAL + 1;
-    
+    const int R_VAL = 12;
     dim3 blockSize(BLOCK_SIZE, BLOCK_SIZE);
     dim3 gridSize((width + blockSize.x - 1) / blockSize.x, 
                   (height + blockSize.y - 1) / blockSize.y);
 
-    cv::cvtColor(h_img, h_gray_cpu, cv::COLOR_BGR2GRAY); // do algorytmu CPU
+    pushRange("Memory transfer", COLOR_BLUE);
 
-    thrust::transform(d_in_rgb.begin(), d_in_rgb.end(), d_in.begin(),
+    // Wskazniki na pamiec GPU
+    uchar3* d_in_rgb_ptr = (uchar3*)img.data_ptr<unsigned char>();
+    unsigned char* d_gray_ptr = gray_tensor.data_ptr<unsigned char>();
+    unsigned char* d_out_ptr = out_tensor.data_ptr<unsigned char>();
+
+    // Konwersja RGB -> Gray
+    thrust::device_ptr<uchar3> t_in_rgb(d_in_rgb_ptr);
+    thrust::device_ptr<unsigned char> t_gray(d_gray_ptr);
+
+    popRange();
+
+    pushRange("Greyscale conversion", COLOR_GREEN);
+
+    thrust::transform(t_in_rgb, t_in_rgb + numPixels, t_gray,
         [] __device__ (const uchar3& p) {
             return (unsigned char)(0.114f * p.x + 0.587f * p.y + 0.299f * p.z);
         }
     );
 
-    // Transfer
-    
-    pushRange("Memory Transfer", COLOR_BLUE);
-
-    // Pobieramy wskazniki
-    unsigned char* raw_in = thrust::raw_pointer_cast(d_in.data());
-    unsigned char* raw_out = thrust::raw_pointer_cast(d_out.data());
-
     popRange();
-    
-    // algorytm CPU
-
-    std::cout << "Start CPU" << std::endl;
-
-    
-    pushRange("CPU", COLOR_GREEN);
-
-    auto cpu_start = std::chrono::high_resolution_clock::now();
-    cv::adaptiveThreshold(h_gray_cpu, h_result_cpu, 255, 
-                          cv::ADAPTIVE_THRESH_MEAN_C, 
-                          cv::THRESH_BINARY, 
-                          openCV_BlockSize, C_param);
-    auto cpu_end = std::chrono::high_resolution_clock::now();
-    
-    popRange();
-
-    std::chrono::duration<double, std::milli> cpu_duration = cpu_end - cpu_start;
-
-    // algorytm GPU 
 
     cudaEvent_t start, stop;
     cudaEventCreate(&start);
     cudaEventCreate(&stop);
 
-    std::cout << "Start GPU" << std::endl;
-
     pushRange("GPU", COLOR_RED);
-    cudaEventRecord(start);
 
     //Uruchomienie kernela
-    adaptiveThreshold<BLOCK_SIZE, R_VAL><<<gridSize, blockSize>>>(
-        raw_in, raw_out, width, height, C_param
+    adaptiveThresholdKernel<BLOCK_SIZE, R_VAL><<<gridSize, blockSize>>>(
+        d_gray_ptr, d_out_ptr, width, height, C_param
     );
 
-    cudaEventRecord(stop);
     cudaEventSynchronize(stop);
 
     // Znacznik stop: GPU
     popRange();
 
     float gpu_milliseconds = 0;
-    cudaEventElapsedTime(&gpu_milliseconds, start, stop);
-
-    // Pobieranie wyniku
-    pushRange("Memory Transfer", COLOR_BLUE);
-
-    cv::Mat h_result_gpu(height, width, CV_8UC1);
-
-    size_t outputSize = width * height * sizeof(unsigned char);
-    cudaHostRegister(h_result_gpu.data, outputSize, cudaHostRegisterDefault);
-
-    thrust::copy(d_out.begin(), d_out.end(), h_result_gpu.data);
-
-    popRange();
 
     // Wyswietlanie
-    std::cout << "czas CPU: " << cpu_duration.count() << " ms" << std::endl;
-    std::cout << "czas GPU: " << gpu_milliseconds << " ms" << std::endl;
-    std::cout << "GPU " << cpu_duration.count() / gpu_milliseconds << " razy szybsze od CPU" << std::endl;
-
-    cv::imshow("orginalny obraz", h_img);
-    cv::imshow("wyjscie", h_result_gpu);
-
-    cv::imwrite("result.jpg", h_result_gpu);
-
-    cv::waitKey(0);
-
-    cudaHostUnregister(h_img.data);
-    cudaHostUnregister(h_result_gpu.data);
     cudaEventDestroy(start);
     cudaEventDestroy(stop);
 
-    return 0;
+    return out_tensor;
 }
