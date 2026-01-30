@@ -13,8 +13,12 @@ setup(
                 "kernels/dilation.cu",
                 "kernels/erosion.cu",
                 "kernels/module.cpp",
+                "kernels/boxFilter.cu"
             ],
-            extra_compile_args={"cxx": ["-O2"]},
+            extra_compile_args={
+                "cxx": ["-O2"],
+                "nvcc": ["-O2", "--expt-extended-lambda"]
+                },
         ),
     ],
     cmdclass={"build_ext": BuildExtension},
