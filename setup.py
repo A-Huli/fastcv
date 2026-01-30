@@ -1,5 +1,25 @@
+# ------------------------------------------
+# Zabije jak cokolwiek tutaj zmienisz. Siedziałem nad tym jednym plikiem 5 godzin.
+#-------------------------------------------
+import os
 from setuptools import setup
 from torch.utils.cpp_extension import BuildExtension, CUDAExtension
+
+# Ustawienia dla kompilatora C++ (pliki .cpp)
+cxx_args = ["/O2", "/std:c++17", "/permissive-"]
+
+# Ustawienia dla NVCC (pliki .cu)
+# UWAGA: Flagi dla MSVC musimy przekazać przez -Xcompiler
+nvcc_args = [
+    "-O2",
+    "-std=c++17",
+    "-D__CUDA_NO_HALF_OPERATORS__",
+    "-D__CUDA_NO_HALF_CONVERSIONS__",
+    "-D__CUDA_NO_HALF2_OPERATORS__",
+    # Przekazanie flag do host compiler (MSVC):
+    "-Xcompiler", "/std:c++17",
+    "-Xcompiler", "/permissive-",
+]
 
 setup(
     name="fastcv",
@@ -13,8 +33,12 @@ setup(
                 "kernels/dilation.cu",
                 "kernels/erosion.cu",
                 "kernels/module.cpp",
+                "kernels/median_blur.cu",
             ],
-            extra_compile_args={"cxx": ["-O2"]},
+            extra_compile_args={
+                "cxx": cxx_args,
+                "nvcc": nvcc_args,
+            },
         ),
     ],
     cmdclass={"build_ext": BuildExtension},

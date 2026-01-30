@@ -1,0 +1,38 @@
+TODO:
+Modern c++ (Choose 2): -> DONE
+-Templates
+-Iterators
+-Containers - DONE -> thrust::device_vector
+-Functors
+-Operator Overloading
+-Lambda Expressions - DONE -> getOffset
+-Type Aliases - DONE -> using thrust_device_uchar_ptr = thrust::device_ptr<unsigned char>;
+
+Thrust (One of each type):
+-Fancy iterators - DONE -> thrust::make_zip_iterator
+-Vocabulary types - DONE -> thrust::pair
+-Execution policies - DONE -> thrust::cuda::par
+-Execution space specifier - DONE -> __device__
+-Thrust alghorithms - DONE -> thrust::count_if
+
+Async, CUB, Nvidia tools (Minimum 2): -> DONE
+-Async elements - DONE
+-Comparison between Thrust and CUB implementation
+-cudaDeviceSynchronize
+-Compute IO overlap
+-Copy compute overlap - DONE
+-Cuda streams - DONE
+-Pinned memory - DONE (python)
+-cudaMemcpyAsync
+
+Obligatory:
+-Nsight analysis - DONE
+-Nvidia tools extension NVTX - DONE
+
+CUDA kenel: -> DONE
+-Has to use grid,block,thread indexing - DONE -> BlockIdx, threadIdx etc.
+-optimal block size calculation - DONE -> getOptimalBlockDim
+-uses atomic operations if necessary -> not necessary
+-shows thread synchronisation - DONE -> __syncthreads()
+-uses streaming multiprocessor efficiently - DONE
+-uses shared and global memory - DONE -> __shared__
