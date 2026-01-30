@@ -1,3 +1,7 @@
 [build-system]
 requires = ["setuptools", "wheel", "torch"]
 build-backend = "setuptools.build_meta"
+
+[project]
+name = "fastcv"
+version = "0.1"
