@@ -13,8 +13,10 @@ setup(
                 "kernels/dilation.cu",
                 "kernels/erosion.cu",
                 "kernels/module.cpp",
+                "kernels/integral.cu",
             ],
-            extra_compile_args={"cxx": ["-O2"]},
+            extra_compile_args={"cxx": ["-O2"],"nvcc": ["-O3", "--extended-lambda"]},
+            libraries= ['nvToolsExt']
         ),
     ],
     cmdclass={"build_ext": BuildExtension},
