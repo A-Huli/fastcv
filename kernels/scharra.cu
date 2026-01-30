@@ -9,10 +9,9 @@
 #include <thrust/count.h>
 #include <thrust/execution_policy.h>
 
-
+#include <nvtx3/nvToolsExt.h>
 #include "utils.cuh"
 
-template <typename T>
 struct ScharrKernel {
     __device__ __forceinline__ static constexpr int Kx(int i, int j) {
         constexpr int kx[3][3] = {
@@ -48,8 +47,8 @@ struct Scharr_functor {
             #pragma unroll
             for (int j = -1; j <= 1; ++j) {
                 int v = tile[center_idx + i * tileW + j];
-                gx += v * ScharrKernel<unsigned char>::Kx(i + 1, j + 1);
-                gy += v * ScharrKernel<unsigned char>::Ky(i + 1, j + 1);
+                gx += v * ScharrKernel::Kx(i + 1, j + 1);
+                gy += v * ScharrKernel::Ky(i + 1, j + 1);
             }
 
         int mag = abs(gx) + abs(gy);
@@ -58,6 +57,7 @@ struct Scharr_functor {
 };
  
 //nasz real kernel
+
 template <typename PixelT>
 __global__ void Kernel(
  const PixelT* __restrict__ Pin,
@@ -100,12 +100,7 @@ __global__ void Kernel(
     Pout[y * width + x] = static_cast<PixelT>(value);
     mask[y * width + x] = (value == 255);
 }
-// reszta functorów potrzebna do thrusta
-struct ThresholdFunctor {
-    __device__ uint8_t operator()(uint8_t v) const {
-        return v > 100 ? 255 : 0;
-    }
-};
+
 struct IsOneFunctor {
     __device__ bool operator()(uint8_t v) const {
         return v == 1;
@@ -121,6 +116,7 @@ struct DummyPairFunctor {
 
 template <typename PixelT>
 torch::Tensor scharra_impl(torch::Tensor img){
+        nvtx3::scoped_range range{"FIUT2"};
     TORCH_CHECK(img.device().type() == torch::kCUDA);
     TORCH_CHECK(img.dtype() == torch::kByte);
 
@@ -144,14 +140,15 @@ torch::Tensor scharra_impl(torch::Tensor img){
     dim3 dimGrid(cdiv(width, dimBlock.x), cdiv(height, dimBlock.y));
 
     size_t shmem = (dimBlock.x + 2) * (dimBlock.y + 2) * sizeof(uint8_t);
-
+{
+         nvtx3::scoped_range range{"kernel execution"};
     Kernel<PixelT><<<dimGrid, dimBlock, shmem, stream>>>(
         img.data_ptr<PixelT>(), 
         result.data_ptr<PixelT>(), 
         d_mask,
         width, 
         height
-    );
+    );}
 
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 
@@ -178,7 +175,7 @@ torch::Tensor scharra_impl(torch::Tensor img){
     thrust::transform(
         policy,
         it,
-        it + 1,
+        it + N,
         d_dummy,
         DummyPairFunctor{static_cast<int>(width)}
     );
@@ -196,19 +193,14 @@ torch::Tensor scharra_impl(torch::Tensor img){
     std::cout << "[Scharr] Example mapping: index 0 -> (row="<< dummy.first << ", col=" << dummy.second << ")\n";
     cudaFree(d_dummy);
 
-    //funkcja Thrust- progowanie wyniku
-    thrust::transform(
-        policy,
-        result.data_ptr<PixelT>(),
-        result.data_ptr<PixelT>() + N,
-        result.data_ptr<PixelT>(),
-        ThresholdFunctor()
-    );
      cudaFree(d_mask);
+     cudaDeviceSynchronize();
+
 
     return result;
 }
 
 torch::Tensor scharra(torch::Tensor img) {
+    nvtx3::scoped_range range{"wer1"};
     return scharra_impl<uint8_t>(img);
 }
