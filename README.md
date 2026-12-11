@@ -2,12 +2,14 @@
 
 `fastcv` is a C++ CUDA rewrite with Pytorch bindings of the image filters in the OpenCV library.
 
+> **My contribution:** I implemented the **adaptive threshold** CUDA kernels — both `ADAPTIVE_THRESH_MEAN` and `ADAPTIVE_THRESH_GAUSSIAN` (`kernels/adaptive_threshold.cu`), together with their benchmark (`bechmark/adaptive.py`) and example (`examples/adaptive.py`). The remaining kernels (grayscale, box blur, Sobel, erosion, dilation) come from the upstream project by JINO-ROHIT.
+
 ### How to run
 
 1. Clone the repo
 
 ```bash
-https://github.com/JINO-ROHIT/fastcv
+git clone https://github.com/praha6248/fastcv
 ```
 
 2. Move to fastcv
